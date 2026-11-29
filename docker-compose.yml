@@ -1,0 +1,18 @@
+services:
+  open-video-review:
+    build: .
+    image: open-video-review:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      DATA_DIR: /app/data
+    volumes:
+      - ovr-data:/app/data
+
+volumes:
+  ovr-data:

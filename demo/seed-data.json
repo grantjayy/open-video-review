@@ -1,0 +1,53 @@
+{
+  "_note": "Fictional demo data. All names, companies and comments are invented for demonstration purposes.",
+  "user": {
+    "email": "demo@example.com",
+    "name": "Demo Editor"
+  },
+  "projects": [
+    {
+      "title": "Product Launch Teaser – 24s",
+      "clientName": "Example Coffee Co. (fictional)",
+      "description": "Teaser cut for the new cold brew launch. Please leave your notes directly on the timeline.",
+      "status": "changes_requested",
+      "versions": [
+        {
+          "label": "v1",
+          "fps": 25,
+          "comments": [
+            { "author": "Alex Rivera", "role": "client", "start": 1.2, "body": "Can the logo appear a bit earlier? It feels late here.", "resolved": true,
+              "replies": [{ "author": "Demo Editor", "role": "editor", "body": "Moved it 12 frames earlier in v2." }] },
+            { "author": "Alex Rivera", "role": "client", "start": 6.48, "end": 9.0, "body": "This whole section is too dark, please brighten it up.", "resolved": true },
+            { "author": "Sam Chen", "role": "client", "start": 14.2, "body": "Music is too loud under the voice-over.", "resolved": false }
+          ],
+          "decision": { "author": "Alex Rivera", "decision": "changes_requested", "note": "Nice start! See the three notes on the timeline." }
+        },
+        {
+          "label": "v2",
+          "fps": 25,
+          "comments": [
+            { "author": "Alex Rivera", "role": "client", "start": 3.04, "body": "Much better pacing now 👍", "resolved": false },
+            { "author": "Sam Chen", "role": "client", "start": 11.6, "end": 13.2, "body": "Typo in the lower third: \"Availible\" → \"Available\".", "resolved": false,
+              "replies": [{ "author": "Demo Editor", "role": "editor", "body": "Good catch, fixing it now." }] },
+            { "author": "Demo Editor", "role": "editor", "start": 20.0, "body": "Internal note: export a 9:16 version after approval.", "resolved": false }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Brand Story – Interview Rough Cut",
+      "clientName": "Northwind Studio (fictional)",
+      "description": "First rough cut of the founder interview.",
+      "status": "in_review",
+      "versions": [
+        {
+          "label": "Rough cut",
+          "fps": 25,
+          "comments": [
+            { "author": "Jordan Blake", "role": "client", "start": 4.0, "body": "Could we use a wider shot for the intro?", "resolved": false }
+          ]
+        }
+      ]
+    }
+  ]
+}

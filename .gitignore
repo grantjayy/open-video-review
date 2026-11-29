@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Runtime data (database, uploaded videos) — never commit
+data/
+*.db
+*.db-shm
+*.db-wal
+uploads/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs & coverage
+*.log
+npm-debug.log*
+coverage/
+.nyc_output/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp

@@ -1,0 +1,50 @@
+{
+  "name": "open-video-review",
+  "version": "0.1.0",
+  "description": "Self-hosted, open-source video review tool: collect frame-accurate, timestamped revision notes from clients.",
+  "type": "module",
+  "main": "src/server.js",
+  "license": "MIT",
+  "author": "Pesenli Media and Open Video Review contributors",
+  "keywords": [
+    "video",
+    "review",
+    "feedback",
+    "timecode",
+    "frame-accurate",
+    "self-hosted",
+    "video-editing",
+    "client-approval"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node scripts/seed.js",
+    "user:create": "node scripts/create-user.js",
+    "backup": "node scripts/backup.js",
+    "test": "node --test --test-concurrency=1 \"test/**/*.test.js\"",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage \"test/**/*.test.js\"",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test"
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.30.0",
+    "eslint": "^9.30.0",
+    "globals": "^16.3.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pesenlimedia/open-video-review.git"
+  },
+  "bugs": {
+    "url": "https://github.com/pesenlimedia/open-video-review/issues"
+  },
+  "homepage": "https://github.com/pesenlimedia/open-video-review#readme",
+  "private": false
+}
