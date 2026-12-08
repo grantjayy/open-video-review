@@ -537,6 +537,12 @@ describe('API', () => {
         });
         const locked = await createLink(editor, p.id, { password: 'client-secret-123' });
 
+        // The open link to the same project proves the page would carry this data if it were allowed.
+        const openHtml = await page(open.token);
+        assert.equal(readBoot(openHtml).project.title, secretTitle);
+        assert.ok(openHtml.includes('secret comment text'));
+        assert.match(openHtml, /<video\b/);
+
         const html = await page(locked.token);
         assert.equal(readBoot(html), null);
         assert.equal(html.includes(secretTitle), false);
@@ -552,6 +558,20 @@ describe('API', () => {
         assert.equal(readBoot(await page(link.token)), null);
         assert.equal(readBoot(await page('x'.repeat(43))), null);
         assert.equal(readBoot(await page('short')), null);
+      });
+
+      test('an expired link renders no project data', async () => {
+        const title = 'Expired launch cut';
+        const { project: p } = await createProjectWithVersion(editor, title);
+        const link = await createLink(editor, p.id, { expiresInDays: 1 });
+        const before = await page(link.token);
+        assert.equal(readBoot(before).project.title, title);
+
+        srv.db.prepare('UPDATE share_links SET expires_at = ? WHERE id = ?').run(Date.now() - 1000, link.shareLink.id);
+        const html = await page(link.token);
+        assert.equal(readBoot(html), null);
+        assert.equal(html.includes(title), false);
+        assert.equal(/<video\b/.test(html), false);
       });
     });
   });
