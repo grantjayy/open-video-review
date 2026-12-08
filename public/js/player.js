@@ -1,7 +1,7 @@
 import { h, clear, icon, toast, relativeTime, storage, confirmDialog } from './dom.js';
 import { secondsToTimecode, secondsToFrames, formatClock, formatRange, normalizeFps } from './timecode.js';
 
-const SPEEDS = [0.25, 0.5, 1, 1.5, 2];
+const SPEEDS = [0.5, 1, 1.5, 2, 2.5, 3, 4];
 
 /**
  * Review workspace: video player with frame-accurate controls, a timeline
@@ -65,8 +65,19 @@ export function createWorkspace(opts) {
       updateTime();
     },
   }, tcNow, ' / ', tcDur);
-  const speedSelect = h('select', { 'aria-label': 'Playback speed', class: 'hide-sm', onchange: (e) => { video.playbackRate = Number(e.target.value); } },
-    SPEEDS.map((s) => h('option', { value: String(s), text: `${s}×`, selected: s === 1 })));
+  // The reviewer's last speed is kept so every video opens at the speed they review at.
+  const savedSpeed = Number(storage.get('ovr:speed'));
+  const startSpeed = SPEEDS.includes(savedSpeed) ? savedSpeed : 1;
+  const speedSelect = h('select', {
+    'aria-label': 'Playback speed',
+    onchange: (e) => {
+      video.playbackRate = Number(e.target.value);
+      storage.set('ovr:speed', e.target.value);
+    },
+  }, SPEEDS.map((s) => h('option', { value: String(s), text: `${s}×`, selected: s === startSpeed })));
+  // Loading a source resets playbackRate to defaultPlaybackRate, so set both.
+  video.defaultPlaybackRate = startSpeed;
+  video.playbackRate = startSpeed;
   const muteBtn = h('button', { class: 'btn icon', 'aria-label': 'Mute', title: 'Mute (M)', onclick: () => { video.muted = !video.muted; } }, icon('volume'));
   const fsBtn = h('button', { class: 'btn icon', 'aria-label': 'Fullscreen', title: 'Fullscreen (F)', onclick: () => toggleFullscreen() }, icon('fullscreen'));
   const fpsLabel = h('span', { class: 'badge hide-sm', text: `${Number(fps.toFixed(3))} fps` });
