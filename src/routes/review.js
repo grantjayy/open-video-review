@@ -11,14 +11,9 @@ const UNLOCK_TTL_MS = 12 * 60 * 60 * 1000;
 const INVALID_LINK = 'This review link is invalid or has expired.';
 
 /**
- * Public, token-based client review API. No account required.
- * Everything is scoped to the project the share link belongs to.
+ * Share-link access rules shared by the review API and the server-rendered review page.
  */
-export function reviewRoutes({ db, config }) {
-  const router = Router();
-  const unlockLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: config.rateLimit.loginMax, keyPrefix: 'unlock' });
-  const commentLimiter = rateLimit({ windowMs: 60 * 1000, max: config.rateLimit.commentMax, keyPrefix: 'comment' });
-
+export function reviewAccess({ db, config }) {
   const cookieName = (link) => `ovr_review_${link.id}`;
 
   function isUnlocked(req, link) {
@@ -48,12 +43,11 @@ export function reviewRoutes({ db, config }) {
     return version;
   }
 
-  router.get('/:token', (req, res) => {
-    const link = resolveLink(req, { requireUnlocked: false });
-    if (!isUnlocked(req, link)) return res.json({ requiresPassword: true });
+  /** What an unlocked reviewer may see about the link's project. */
+  function reviewInfo(link) {
     const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(link.project_id);
     const { title, clientName, description, status } = serializeProject(project);
-    return res.json({
+    return {
       requiresPassword: false,
       project: { title, clientName, description, status },
       versions: listVersions(db, project.id).map((ver) => {
@@ -61,7 +55,50 @@ export function reviewRoutes({ db, config }) {
         return { id: s.id, label: s.label, fps: s.fps, source: s.source, createdAt: s.createdAt };
       }),
       permissions: { canComment: Boolean(link.can_comment), allowDownload: Boolean(link.allow_download) },
-    });
+    };
+  }
+
+  /**
+   * Data for rendering /r/:token directly: the review info, the latest version's comments
+   * and its media URL. Null when the page must fall back to the client flow, which shows
+   * the error or password view. Password links never get boot data, even when unlocked:
+   * the unlock cookie is scoped to /api/review, and nothing about the project may reach
+   * the HTML before the password is checked.
+   */
+  function pageBoot(req) {
+    let link;
+    try {
+      link = resolveLink(req, { requireUnlocked: false });
+    } catch (err) {
+      if (err instanceof v.HttpError && err.status === 404) return null;
+      throw err;
+    }
+    if (link.password_hash) return null;
+    const info = reviewInfo(link);
+    const latest = info.versions.at(-1);
+    return {
+      data: { ...info, comments: latest ? listComments(db, latest.id).map(serializeComment) : [] },
+      videoSrc: latest ? `/api/review/${encodeURIComponent(req.params.token)}/versions/${latest.id}/media` : null,
+    };
+  }
+
+  return { isUnlocked, resolveLink, linkVersion, reviewInfo, pageBoot, cookieName };
+}
+
+/**
+ * Public, token-based client review API. No account required.
+ * Everything is scoped to the project the share link belongs to.
+ */
+export function reviewRoutes({ db, config, access }) {
+  const router = Router();
+  const unlockLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: config.rateLimit.loginMax, keyPrefix: 'unlock' });
+  const commentLimiter = rateLimit({ windowMs: 60 * 1000, max: config.rateLimit.commentMax, keyPrefix: 'comment' });
+  const { isUnlocked, resolveLink, linkVersion, reviewInfo, cookieName } = access;
+
+  router.get('/:token', (req, res) => {
+    const link = resolveLink(req, { requireUnlocked: false });
+    if (!isUnlocked(req, link)) return res.json({ requiresPassword: true });
+    return res.json(reviewInfo(link));
   });
 
   router.post('/:token/unlock', unlockLimiter, (req, res) => {

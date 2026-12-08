@@ -5,7 +5,11 @@ import { loadSession } from './lib/auth.js';
 import { redactPath } from './lib/http.js';
 import { authRoutes } from './routes/auth.js';
 import { projectRoutes } from './routes/projects.js';
-import { reviewRoutes } from './routes/review.js';
+import { reviewAccess, reviewRoutes } from './routes/review.js';
+import { readAssets } from './lib/assets.js';
+import { createPages } from './lib/pages.js';
+
+const IMMUTABLE_MS = 365 * 24 * 60 * 60 * 1000;
 
 /**
  * Build the Express application. Kept free of side effects (no listen)
@@ -14,6 +18,9 @@ import { reviewRoutes } from './routes/review.js';
 export function createApp({ config, db, logger = console }) {
   const app = express();
   const publicDir = path.join(config.rootDir, 'public');
+  const assets = readAssets(publicDir);
+  const pages = createPages({ publicDir, assets });
+  const review = reviewAccess({ db, config });
 
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy ? 1 : false);
@@ -43,16 +50,30 @@ export function createApp({ config, db, logger = console }) {
   });
   api.use(loadSession(db));
   api.use('/auth', authRoutes({ db, config }));
-  api.use('/review', reviewRoutes({ db, config }));
+  api.use('/review', reviewRoutes({ db, config, access: review }));
   api.use(projectRoutes({ db, config }));
   api.use((req, res) => res.status(404).json({ error: 'Not found.' }));
   app.use('/api', api);
 
-  // Pages
-  app.get('/r/:token', (req, res) => res.sendFile(path.join(publicDir, 'review.html')));
-  app.get('/', (req, res) => res.sendFile(path.join(publicDir, 'app.html')));
-  // max-age=0 with ETags: each load costs a 304 per file, but an update shows on the next
-  // reload. A 1h max-age kept phones on an old player.js for an hour after a release.
+  // Pages: always revalidated, so a release reaches phones on the next load.
+  const sendPage = (res, html) => res.set('Cache-Control', 'no-cache').type('html').send(html);
+  app.get('/r/:token', (req, res) => sendPage(res, pages.review(review.pageBoot(req))));
+  app.get('/', (req, res) => sendPage(res, pages.app));
+
+  // Scripts and styles live under /a/<buildId>/ so they can be cached for a year with no
+  // revalidation: any change under public/ changes the build id and with it every URL.
+  // Relative module imports resolve under the same prefix.
+  app.get('/a/:buildId/*file', (req, res, next) => {
+    if (!['js', 'css'].includes(req.params.file[0])) return next();
+    // A page loaded just before a restart still asks for the old build id. It gets the
+    // current file, uncached, so it keeps working and the old URL never pins a stale copy.
+    const options = req.params.buildId === assets.buildId
+      ? { root: publicDir, maxAge: IMMUTABLE_MS, immutable: true }
+      : { root: publicDir, cacheControl: false, headers: { 'Cache-Control': 'no-cache' } };
+    return res.sendFile(req.params.file.join('/'), options, (err) => {
+      if (err) next(err.status === 404 ? undefined : err);
+    });
+  });
   app.use(express.static(publicDir, { index: false, maxAge: 0 }));
   app.use((req, res) => res.status(404).sendFile(path.join(publicDir, '404.html')));
 

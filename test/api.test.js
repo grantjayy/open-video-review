@@ -468,6 +468,144 @@ describe('API', () => {
       const l = detail.data.shareLinks.find((x) => x.id === link.shareLink.id);
       assert.equal(l.revoked, true);
     });
+
+    describe('review page boot data', () => {
+      const BOOT_OPEN = '<script type="application/json" id="boot">';
+
+      function readBoot(html) {
+        const start = html.indexOf(BOOT_OPEN);
+        if (start === -1) return null;
+        return JSON.parse(html.slice(start + BOOT_OPEN.length, html.indexOf('</script>', start)));
+      }
+
+      async function page(token) {
+        const res = await fetch(`${srv.base}/r/${token}`);
+        assert.equal(res.status, 200);
+        assert.match(res.headers.get('content-type'), /text\/html/);
+        return res.text();
+      }
+
+      test('a valid link renders the review info, latest comments and the video in the HTML', async () => {
+        const { project: p, version: v1 } = await createProjectWithVersion(editor, 'Boot spot');
+        const up = await editor.put(`/api/projects/${p.id}/versions/upload?label=v2&fps=30&filename=cut2.mp4`, {
+          body: fakeMp4(8192), headers: { 'Content-Type': 'video/mp4' },
+        });
+        const v2 = up.data.version;
+        const link = await createLink(editor, p.id);
+        const anon = client(srv.base);
+        const post = (versionId, body) => anon.post(`/api/review/${link.token}/versions/${versionId}/comments`, {
+          json: { authorName: 'Grant', body, timeStart: 1.5 },
+        });
+        await post(v1.id, 'old version note');
+        await post(v2.id, 'latest version note');
+
+        const html = await page(link.token);
+        const boot = readBoot(html);
+        const { comments, ...info } = boot;
+        assert.deepEqual(info, (await anon.get(`/api/review/${link.token}`)).data, 'same shape as GET /api/review/:token');
+        assert.equal(info.project.title, 'Boot spot');
+        assert.deepEqual(info.versions.map((x) => x.id), [v1.id, v2.id]);
+        assert.deepEqual(comments.map((c) => [c.versionId, c.body, c.authorName, c.timeStart]), [[v2.id, 'latest version note', 'Grant', 1.5]]);
+
+        const video = html.match(/<video\b[^>]*>/g);
+        assert.equal(video.length, 1);
+        assert.match(video[0], new RegExp(` src="/api/review/${link.token}/versions/${v2.id}/media"`));
+        assert.match(video[0], / preload="auto"/);
+        assert.match(video[0], / playsinline\b/);
+      });
+
+      test('a comment body cannot end the boot script', async () => {
+        const body = '</script><script>alert(1)</script>\u2028\u2029<!-- $\' $& end';
+        const link = await createLink(editor, project.id);
+        const created = await client(srv.base).post(`/api/review/${link.token}/versions/${version.id}/comments`, {
+          json: { authorName: 'Grant', body, timeStart: 3 },
+        });
+        assert.equal(created.status, 201);
+
+        const html = await page(link.token);
+        assert.equal(html.match(/<script\b/g).length, 2, 'only the boot data and the module script');
+        assert.equal(html.match(/id="boot"/g).length, 1);
+        assert.ok(readBoot(html).comments.some((c) => c.body === body), 'the stored body survives verbatim');
+      });
+
+      test('a password-protected link renders no project data', async () => {
+        const secretTitle = 'Secret launch cut';
+        const { project: p, version: ver } = await createProjectWithVersion(editor, secretTitle);
+        const open = await createLink(editor, p.id);
+        await client(srv.base).post(`/api/review/${open.token}/versions/${ver.id}/comments`, {
+          json: { authorName: 'Grant', body: 'secret comment text', timeStart: 1 },
+        });
+        const locked = await createLink(editor, p.id, { password: 'client-secret-123' });
+
+        const html = await page(locked.token);
+        assert.equal(readBoot(html), null);
+        assert.equal(html.includes(secretTitle), false);
+        assert.equal(html.includes('secret comment text'), false);
+        assert.equal(/<video\b/.test(html), false);
+        assert.match(html, /js\/review\.js/, 'the client flow still loads and shows the password view');
+      });
+
+      test('an invalid or revoked link renders no boot data', async () => {
+        const link = await createLink(editor, project.id);
+        assert.ok(readBoot(await page(link.token)));
+        assert.equal((await editor.del(`/api/share-links/${link.shareLink.id}`)).status, 200);
+        assert.equal(readBoot(await page(link.token)), null);
+        assert.equal(readBoot(await page('x'.repeat(43))), null);
+        assert.equal(readBoot(await page('short')), null);
+      });
+    });
+  });
+});
+
+describe('asset caching', () => {
+  let srv;
+  before(async () => { srv = await startServer({ env: 'production' }); });
+  after(async () => { await srv.close(); });
+
+  function assetPaths(html) {
+    return [...html.matchAll(/(?:href|src)="(\/a\/[^"]+)"/g)].map((m) => m[1]);
+  }
+
+  test('pages are revalidated and reference build-id assets with module preloads', async () => {
+    for (const [url, entry, graph] of [
+      ['/', 'app.js', ['api.js', 'dom.js', 'player.js', 'timecode.js']],
+      ['/r/some-token-that-is-long-enough', 'review.js', ['api.js', 'dom.js', 'player.js', 'timecode.js']],
+    ]) {
+      const res = await fetch(srv.base + url);
+      assert.equal(res.headers.get('cache-control'), 'no-cache', url);
+      const html = await res.text();
+      const paths = assetPaths(html);
+      const prefix = paths[0].match(/^\/a\/[0-9a-f]+\//)[0];
+      assert.ok(paths.every((p) => p.startsWith(prefix)), 'one build id per page');
+      assert.ok(paths.includes(`${prefix}css/styles.css`));
+      assert.match(html, new RegExp(`<script type="module" src="${prefix}js/${entry}"></script>`));
+      for (const mod of graph) {
+        assert.match(html, new RegExp(`<link rel="modulepreload" href="${prefix}js/${mod}">`), `${url} preloads ${mod}`);
+      }
+      assert.equal(html.includes('?v='), false);
+    }
+  });
+
+  test('current build-id assets are immutable and old build ids get the current file uncached', async () => {
+    const html = await (await fetch(`${srv.base}/`)).text();
+    const prefix = assetPaths(html)[0].match(/^\/a\/[0-9a-f]+\//)[0];
+    const current = await fetch(`${srv.base}${prefix}js/player.js`);
+    assert.equal(current.status, 200);
+    assert.equal(current.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.match(current.headers.get('content-type'), /javascript/);
+    const body = await current.text();
+
+    const css = await fetch(`${srv.base}${prefix}css/styles.css`);
+    assert.equal(css.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    await css.arrayBuffer();
+
+    const stale = await fetch(`${srv.base}/a/0000000000ff/js/player.js`);
+    assert.equal(stale.status, 200);
+    assert.equal(stale.headers.get('cache-control'), 'no-cache');
+    assert.equal(await stale.text(), body);
+
+    assert.equal((await fetch(`${srv.base}${prefix}js/missing.js`)).status, 404);
+    assert.equal((await fetch(`${srv.base}${prefix}robots.txt`)).status, 404, 'only js and css live under the build id');
   });
 });
 
@@ -498,17 +636,6 @@ describe('configuration', () => {
       assert.ok(getConfig({ env: 'development' }).ephemeralSecret);
     } finally {
       if (prev !== undefined) process.env.SESSION_SECRET = prev;
-    }
-  });
-
-  test('production makes browsers revalidate scripts so a new release shows at once', async () => {
-    const srv = await startServer({ env: 'production' });
-    try {
-      const res = await fetch(`${srv.base}/js/player.js`);
-      assert.equal(res.status, 200);
-      assert.match(res.headers.get('cache-control'), /max-age=0\b/);
-    } finally {
-      await srv.close();
     }
   });
 
