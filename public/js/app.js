@@ -2,7 +2,7 @@ import { api, setCsrfToken, uploadFile } from './api.js';
 import {
   h, clear, icon, toast, modal, confirmDialog, relativeTime, formatBytes, statusBadge, STATUS_LABELS,
 } from './dom.js';
-import { createWorkspace } from './player.js';
+import { createWorkspace } from './player.js?v=2';
 
 const root = document.getElementById('app');
 const session = { user: null, setupRequired: false, allowRegistration: false };

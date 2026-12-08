@@ -1,6 +1,6 @@
 import { api } from './api.js';
 import { h, clear, icon, toast, modal, statusBadge, storage } from './dom.js';
-import { createWorkspace } from './player.js';
+import { createWorkspace } from './player.js?v=2';
 
 const root = document.getElementById('app');
 const token = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
