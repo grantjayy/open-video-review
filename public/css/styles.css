@@ -342,7 +342,8 @@ dialog.modal::backdrop { background: rgba(8, 8, 9, .72); }
   border-bottom: 1px solid var(--border);
 }
 .title-row .title { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.title-row .version-picker { flex: none; width: auto; height: 32px; padding: 0 28px 0 10px; font-size: 13px; }
+/* Version labels run up to 80 characters; capping the picker at half the row keeps the title visible. */
+.title-row .version-picker { flex: none; width: auto; max-width: 50%; height: 32px; padding: 0 28px 0 10px; font-size: 13px; }
 .review-app .workspace { display: block; }
 .review-app .player-col { height: calc(100dvh - var(--title-h)); gap: 0; }
 .review-app .player { flex: 1 1 0; min-height: 0; border: 0; border-radius: 0; }
@@ -372,8 +373,9 @@ dialog.modal::backdrop { background: rgba(8, 8, 9, .72); }
   .review-app .composer .time-chip { height: 32px; padding: 0 8px; }
   .review-app .composer .send { padding: 0 12px; }
   .title-row .version-picker { height: 40px; }
-  /* While typing, the message gets the width the name control would take. */
-  .review-app .composer:focus-within .name-toggle { display: none; }
+  /* While typing, the message gets the width the name control would take. Keyed to the
+   * textarea, not the whole composer: hiding the toggle on its own focus swallows its tap. */
+  .review-app .composer:has(textarea:focus) .name-toggle { display: none; }
   .review-page .toasts { top: 52px; bottom: auto; left: 12px; right: 12px; }
   .review-page .toast { min-width: 0; max-width: none; }
 }

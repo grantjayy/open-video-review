@@ -109,14 +109,17 @@ export function createWorkspace(opts) {
     });
     textarea.addEventListener('focus', () => {
       if (state.markIn !== null) return;
-      if (!video.paused && !video.ended) state.resumeAfterSend = true;
+      state.resumeAfterSend = !video.paused && !video.ended;
       video.pause();
       state.markIn = video.currentTime;
       updateComposer();
     });
     textarea.addEventListener('blur', () => {
-      // Leaving an empty composer drops the stamped frame, so the chip follows the playhead again.
-      if (!textarea.value.trim() && state.markOut === null) resetMarks();
+      // Leaving an empty composer drops the stamped frame and the resume intent, so the chip
+      // follows the playhead again and a later draft resumes only if playing when it started.
+      if (textarea.value.trim() || state.markOut !== null) return;
+      state.resumeAfterSend = false;
+      resetMarks();
     });
     textarea.addEventListener('input', () => fitTextarea(textarea));
     textarea.addEventListener('keydown', (e) => {
@@ -411,6 +414,8 @@ export function createWorkspace(opts) {
     };
     try {
       const comment = await opts.onCreate(payload);
+      // Read before the blur below: the cleared textarea looks like an abandoned draft and drops the intent.
+      const resume = state.resumeAfterSend;
       state.comments.push(comment);
       if (opts.requireName) rememberName(name);
       textarea.value = '';
@@ -419,7 +424,7 @@ export function createWorkspace(opts) {
       resetMarks();
       renderComments();
       confirmSent();
-      if (state.resumeAfterSend) play();
+      if (resume) play();
       state.resumeAfterSend = false;
     } catch (err) {
       toast(err.message, 'error');
