@@ -51,7 +51,9 @@ export function createApp({ config, db, logger = console }) {
   // Pages
   app.get('/r/:token', (req, res) => res.sendFile(path.join(publicDir, 'review.html')));
   app.get('/', (req, res) => res.sendFile(path.join(publicDir, 'app.html')));
-  app.use(express.static(publicDir, { index: false, maxAge: config.env === 'production' ? '1h' : 0 }));
+  // max-age=0 with ETags: each load costs a 304 per file, but an update shows on the next
+  // reload. A 1h max-age kept phones on an old player.js for an hour after a release.
+  app.use(express.static(publicDir, { index: false, maxAge: 0 }));
   app.use((req, res) => res.status(404).sendFile(path.join(publicDir, '404.html')));
 
   // Errors: never leak stack traces to clients.

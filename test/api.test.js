@@ -501,6 +501,19 @@ describe('configuration', () => {
     }
   });
 
+  test('production makes browsers revalidate scripts so a new release shows at once', async () => {
+    const srv = await startServer({ env: 'production' });
+    try {
+      const res = await fetch(`${srv.base}/js/player.js`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('cache-control'), /max-age=0\b/);
+      const again = await fetch(`${srv.base}/js/player.js`, { headers: { 'If-None-Match': res.headers.get('etag') } });
+      assert.equal(again.status, 304);
+    } finally {
+      await srv.close();
+    }
+  });
+
   test('registration can be enabled', async () => {
     const srv = await startServer({ allowRegistration: true });
     try {
