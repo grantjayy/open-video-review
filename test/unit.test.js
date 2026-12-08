@@ -1,5 +1,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   secondsToTimecode, parseTimecode, secondsToFrames, framesToSeconds, formatClock, formatRange, normalizeFps,
 } from '../public/js/timecode.js';
@@ -8,6 +11,7 @@ import { csvCell, toCsv, toEdl, toJson, toText } from '../src/lib/export.js';
 import { sniffVideo, cleanFileName, resolveUpload } from '../src/lib/media.js';
 import { parseCookies, serializeCookie, redactPath } from '../src/lib/http.js';
 import * as v from '../src/lib/validate.js';
+import { readAssets } from '../src/lib/assets.js';
 import { fakeMp4 } from './helpers.js';
 
 describe('timecode', () => {
@@ -196,5 +200,43 @@ describe('http + validation helpers', () => {
     assert.throws(() => v.httpsUrl('https://user:pw@example.com/a.mp4'), /credentials/);
     assert.throws(() => v.number('abc', 'n'), /number/);
     assert.throws(() => v.id('1; DROP TABLE'), /not found/);
+  });
+});
+
+describe('public assets', () => {
+  function tempPublic(files) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ovr-assets-'));
+    for (const [rel, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), content);
+    }
+    return dir;
+  }
+
+  test('the build id changes whenever any public file changes', (t) => {
+    const files = { 'js/a.js': "import { b } from './b.js';\n", 'js/b.js': 'export const b = 1;\n', 'css/s.css': 'a{}' };
+    const dir = tempPublic(files);
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const first = readAssets(dir).buildId;
+    assert.match(first, /^[0-9a-f]{12}$/);
+    assert.equal(readAssets(dir).buildId, first, 'stable for the same files');
+    fs.writeFileSync(path.join(dir, 'css/s.css'), 'a{color:red}');
+    const edited = readAssets(dir).buildId;
+    assert.notEqual(edited, first);
+    fs.writeFileSync(path.join(dir, 'robots.txt'), 'x');
+    assert.notEqual(readAssets(dir).buildId, edited);
+  });
+
+  test('module graph follows relative imports and fails loud on a missing module', (t) => {
+    const dir = tempPublic({
+      'js/page.js': "import { x } from './x.js';\nimport {\n  y,\n} from './y.js';\n",
+      'js/x.js': "import { y } from './y.js';\nexport const x = y;\n",
+      'js/y.js': "export { x } from './x.js';\nexport const y = 1;\n",
+      'js/broken.js': "import { z } from './z.js';\n",
+    });
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const assets = readAssets(dir);
+    assert.deepEqual(assets.moduleGraph('js/page.js'), ['js/page.js', 'js/x.js', 'js/y.js']);
+    assert.throws(() => assets.moduleGraph('js/broken.js'), /js\/z\.js.*imported by js\/broken\.js/);
   });
 });

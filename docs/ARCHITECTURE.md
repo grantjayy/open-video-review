@@ -37,6 +37,8 @@ src/
     media.js         upload streaming, magic-byte sniffing, Range streaming
     export.js        CSV / JSON / EDL / TXT
     store.js         serializers + shared queries
+    assets.js        build id of public/ + module import graph
+    pages.js         renders the HTML pages (asset prefix, modulepreload, review boot data)
     validate.js      input validation helpers
 public/
   app.html, review.html, 404.html
@@ -67,6 +69,13 @@ users ─┬─< sessions
 3. `resolveLink` hashes the token, loads the link, checks `revoked` / `expires_at` / password cookie.
 4. `linkVersion` ensures the version belongs to the link's project.
 5. `insertComment` validates and inserts; the project's `updated_at` is touched.
+
+## Page and asset delivery
+
+- `src/lib/assets.js` hashes every file under `public/` at startup into a short build id and follows the relative imports of each page's entry module.
+- `src/lib/pages.js` renders `app.html` and `review.html` once: asset URLs get the `/a/<build id>/` prefix and every module of the page's import graph gets a `<link rel="modulepreload">`, so the browser fetches all modules in parallel instead of discovering them one import at a time. Relative imports resolve under the same prefix.
+- `/a/<build id>/js/*` and `/a/<build id>/css/*` are cached for a year as `immutable`; a request with an older build id gets the current file with `no-cache`. HTML pages are `no-cache`.
+- For an open (not password-protected, valid) share link, `GET /r/:token` embeds the same JSON as `GET /api/review/:token` plus the latest version's comments in `<script type="application/json" id="boot">` (escaped so no comment can close the element), and the `<video>` element with its media URL. `review.js` adopts both, so the first load makes no API calls. Password, invalid, expired and revoked links get the bare page and the client flow shows the password or error view.
 
 ## Design decisions
 

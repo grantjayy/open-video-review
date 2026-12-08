@@ -35,11 +35,11 @@ It is designed to be **simple to host** (one Node.js process, one SQLite file, o
 - 👥 Multiple editor accounts; every project is private to its owner
 
 **For clients** (no account needed)
-- ▶️ Smooth player with **frame stepping**, timecode display (`HH:MM:SS:FF`) and playback speed
+- ▶️ Smooth player with **frame stepping**, timecode display (`HH:MM:SS:FF`) and one-tap speeds from 1× to 4× (remembered per browser)
 - 📝 **Timestamped comments** — single frame or **in/out range** — with markers on the timeline
 - 💬 Threaded replies, version switcher
 - 👍 One-click **Approve** or **Request changes**
-- 📱 Responsive — works on phones and tablets
+- 📱 Phone first — the link opens fast and starts playing; video, controls, speeds and comment box fit on one screen
 
 **Keyboard shortcuts**
 
@@ -50,8 +50,9 @@ It is designed to be **simple to host** (one Node.js process, one SQLite file, o
 | `Shift` + `←` / `→` | Back / forward 1 second |
 | `J` / `L` | Back / forward 5 seconds |
 | `I` / `O` | Set in / out point for a range comment |
-| `C` | Focus the comment box |
-| `Ctrl` + `Enter` | Send comment |
+| `C` | Focus the comment box (pauses and stamps the frame) |
+| `Enter` / `Shift` + `Enter` | Send comment / new line |
+| `>` / `<` | Faster / slower playback |
 | `M` / `F` | Mute / fullscreen |
 
 ## Quick start
