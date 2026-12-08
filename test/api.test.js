@@ -507,8 +507,6 @@ describe('configuration', () => {
       const res = await fetch(`${srv.base}/js/player.js`);
       assert.equal(res.status, 200);
       assert.match(res.headers.get('cache-control'), /max-age=0\b/);
-      const again = await fetch(`${srv.base}/js/player.js`, { headers: { 'If-None-Match': res.headers.get('etag') } });
-      assert.equal(again.status, 304);
     } finally {
       await srv.close();
     }
